@@ -1,0 +1,201 @@
+import streamlit as st
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Page config
+st.set_page_config(layout="wide")
+
+st.title("Nassau Candy Product Profitability Dashboard")
+
+# Load dataset
+df = pd.read_csv("clean_nassau_candy_data.csv")
+
+# =========================
+# DATA PROCESSING
+# =========================
+df["Margin %"] = (df["Gross Profit"] / df["Sales"]) * 100
+df["Profit per Unit"] = df["Gross Profit"] / df["Units"]
+
+# =========================
+# SIDEBAR FILTER
+# =========================
+st.sidebar.header("Filters")
+
+division_filter = st.sidebar.selectbox(
+    "Select Division",
+    ["All"] + list(df["Division"].dropna().unique())
+)
+
+if division_filter != "All":
+    df = df[df["Division"] == division_filter]
+
+# =========================
+# FUNCTION: ADD BORDER
+# =========================
+def style_plot(ax):
+    ax.set_facecolor("#f9f9f9")  # light background
+    for spine in ax.spines.values():
+        spine.set_visible(True)
+        spine.set_color("black")   # border color
+        spine.set_linewidth(1.2)
+
+# =========================
+# DATA PREVIEW
+# =========================
+st.subheader("Dataset Preview")
+st.dataframe(df.head())
+
+# =========================
+# TOP PRODUCTS
+# =========================
+top_products = (
+    df.groupby("Product Name")["Gross Profit"]
+    .sum()
+    .sort_values(ascending=False)
+    .head(10)
+)
+
+st.subheader("📊 Top 10 Profitable Products")
+
+fig1, ax1 = plt.subplots(figsize=(12,5))
+
+top_products.plot(kind="bar", ax=ax1, color="skyblue")
+
+style_plot(ax1)
+
+ax1.set_title("Top 10 Products by Profit")
+ax1.set_xlabel("Product Name")
+ax1.set_ylabel("Gross Profit")
+
+plt.xticks(rotation=60, ha='right')
+plt.tight_layout()
+
+st.pyplot(fig1)
+
+# =========================
+# REGION PROFIT
+# =========================
+region_profit = df.groupby("Region")["Gross Profit"].sum()
+
+st.subheader("🌍 Profit by Region")
+
+fig2, ax2 = plt.subplots(figsize=(10,4))
+
+region_profit.plot(kind="bar", ax=ax2, color="orange")
+
+style_plot(ax2)
+
+ax2.set_title("Profit Distribution by Region")
+ax2.set_xlabel("Region")
+ax2.set_ylabel("Gross Profit")
+
+plt.xticks(rotation=30)
+plt.tight_layout()
+
+st.pyplot(fig2)
+
+# =========================
+# UNITS VS PROFIT
+# =========================
+st.subheader("📈 Units vs Profit Relationship")
+
+fig3, ax3 = plt.subplots(figsize=(10,5))
+
+ax3.scatter(df["Units"], df["Gross Profit"], alpha=0.6)
+
+style_plot(ax3)
+
+ax3.set_xlabel("Units Sold")
+ax3.set_ylabel("Gross Profit")
+ax3.set_title("Units vs Profit")
+
+plt.tight_layout()
+
+st.pyplot(fig3)
+
+# =========================
+# KPI SECTION
+# =========================
+st.subheader("📌 Key Performance Indicators")
+
+col1, col2, col3 = st.columns(3)
+
+col1.metric("Total Sales", f"{df['Sales'].sum():,.0f}")
+col2.metric("Total Profit", f"{df['Gross Profit'].sum():,.0f}")
+col3.metric("Avg Margin %", f"{df['Margin %'].mean():.2f}%")
+
+# Division Performance
+st.subheader("Division Performance")
+
+if df.empty:
+    st.warning("No data available")
+else:
+    division_profit = df.groupby("Division")["Gross Profit"].sum()
+    division_margin = df.groupby("Division")["Margin %"].mean()
+
+    fig4, ax4 = plt.subplots(figsize=(8,4))
+    division_profit.plot(kind="bar", ax=ax4)
+    ax4.set_title("Profit by Division")
+    st.pyplot(fig4)
+
+    fig5, ax5 = plt.subplots(figsize=(8,4))
+    division_margin.plot(kind="bar", ax=ax5)
+    ax5.set_title("Margin % by Division")
+    st.pyplot(fig5)
+
+st.subheader("Pareto Analysis (Top Profit Contributors)")
+
+if df.empty:
+    st.warning("No data available")
+else:
+    pareto = df.groupby("Product Name")["Gross Profit"].sum().sort_values(ascending=False).head(10)
+
+    # cumulative %
+    pareto_cum = pareto.cumsum() / pareto.sum() * 100
+
+    fig, ax1 = plt.subplots(figsize=(10,5))
+
+    # Bar chart (Profit)
+    ax1.bar(pareto.index, pareto.values)
+    ax1.set_ylabel("Profit")
+    ax1.set_xticklabels(pareto.index, rotation=45, ha='right')
+
+    # Line chart (Cumulative %)
+    ax2 = ax1.twinx()
+    ax2.plot(pareto.index, pareto_cum, color='red', marker='o')
+    ax2.set_ylabel("Cumulative %")
+
+    # ✅ Fix duplicate ticks
+    ax2.set_yticks([0, 20, 40, 60, 80, 100])
+    ax2.set_ylim(0, 100)
+
+    # 80% line
+    ax2.axhline(80, linestyle='--', color='green', label='80% Threshold')
+    ax2.legend()
+
+    plt.xticks(rotation=45, ha='right')
+    plt.tight_layout()
+
+    st.pyplot(fig)
+
+st.subheader("Cost vs Sales Analysis")
+
+if df.empty:
+    st.warning("No data available")
+else:
+    fig7, ax7 = plt.subplots(figsize=(8,4))
+    ax7.scatter(df["Cost"], df["Sales"])
+    ax7.set_xlabel("Cost")
+    ax7.set_ylabel("Sales")
+    ax7.set_title("Cost vs Sales")
+    st.pyplot(fig7)
+
+date_range = st.sidebar.date_input("Select Date Range", [])
+
+margin_filter = st.sidebar.slider("Select Min Margin %", 0, 100, 0)
+df = df[df["Margin %"] >= margin_filter]
+
+product_search = st.sidebar.text_input("Search Product")
+
+if product_search:
+    df = df[df["Product Name"].str.contains(product_search, case=False)]
